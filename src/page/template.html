@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phantom Water</title>
+<meta name="description" content="EPANET can keep water in pipes that are already full. See it, catch it and repair it.">
+<style>
+/*FONTS*/
+:root{--ink:#14171c;--soft:#59616e;--line:#c9ced6;--pale:#f2f4f7;--ghost:#e8421f;--hatch:repeating-linear-gradient(135deg,var(--ghost) 0 3px,#fff 3px 8px);--w:1180px}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:400 18px/1.55 "Spline Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:var(--w);margin:0 auto;padding:0 28px}
+h1{font-weight:700;font-size:clamp(56px,11vw,148px);line-height:.9;letter-spacing:-.045em;margin:0}
+h1 .g{position:relative;display:inline-block;color:var(--ghost);-webkit-text-stroke:.024em var(--ghost)}h1 .g::before,h1 .g::after{content:'Phantom';content:'Phantom'/'';position:absolute;left:-.2em;top:-.2em;padding:.2em;-webkit-text-stroke:0}h1 .g::before{color:#fff}h1 .g::after{color:transparent;background:repeating-linear-gradient(135deg,var(--ghost) 0 .045em,#fff .045em .1em);-webkit-background-clip:text;background-clip:text}
+h2{font-weight:700;font-size:clamp(32px,4.2vw,52px);line-height:1.05;letter-spacing:-.03em;margin:0 0 20px;text-wrap:balance}
+h3{font-weight:700;font-size:20px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 14px;max-width:62ch}a{color:inherit;text-decoration-color:var(--ghost);text-underline-offset:3px}
+main>section.wrap{padding-top:96px}.lede{font-size:clamp(20px,2vw,25px);line-height:1.42;max-width:34em;margin:26px 0 0}
+header.wrap{padding-top:44px}main>section#ring.wrap{padding-top:0}
+.panel{border:2px solid var(--ink);margin-top:44px}
+.seg{display:inline-flex;flex-wrap:wrap;padding:2px 0 0 2px}.seg button{font:500 16px/1 "Spline Sans",sans-serif;padding:12px 15px;border:2px solid var(--ink);margin:-2px 0 0 -2px;background:#fff;color:var(--ink);cursor:pointer;min-height:46px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}button:focus-visible,a:focus-visible,label:focus-within{outline:3px solid var(--ghost);outline-offset:2px}
+.ctl{display:flex;gap:18px 26px;flex-wrap:wrap;align-items:end;padding:18px 22px;border-bottom:2px solid var(--ink)}.ctl .t{font-size:15px;color:var(--soft);margin:0 0 6px}
+.ring{display:grid;grid-template-columns:1.12fr 1fr}.ring>div{padding:22px}.ring>div+div{border-left:2px solid var(--ink)}
+.big{font-weight:700;font-size:clamp(40px,5.4vw,68px);line-height:1;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.lab{font-size:16px;color:var(--soft);margin:0 0 6px;max-width:none}.pair{display:grid;grid-template-columns:1fr 1.35fr;gap:22px;margin-top:24px}.pair .big{font-size:clamp(34px,4.2vw,54px);white-space:nowrap}.g2{color:var(--ghost)}
+.scale{display:flex;align-items:flex-end;gap:26px;height:430px}.sq{background:var(--hatch);border:2px solid var(--ghost);transition:width .45s,height .45s}.sq0{background:var(--ink)}
+.cap{font-size:15px;line-height:1.4;color:var(--ink);margin-top:10px}.cap b{font-weight:700}
+.net{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr)}.net>div+div{border-left:2px solid var(--ink)}
+.map{position:relative;height:560px}.map canvas{position:absolute;inset:0;width:100%;height:100%}.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:14px;line-height:1.35;padding:7px 10px;max-width:230px;display:none;z-index:2}
+.nums{padding:22px;display:grid;gap:20px;align-content:start}.nums .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}.nums .mid{font-weight:700;font-size:34px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.trend{border-top:2px solid var(--ink);padding:16px 22px 14px}.trend svg{width:100%;height:auto;display:block;font:500 15px "Spline Sans",sans-serif}.hist{border-top:2px solid var(--ink);padding:16px 22px 12px}.hist svg{display:block;width:100%;height:150px}
+.drop{border:2px dashed var(--ink);padding:26px;margin-top:22px;display:flex;gap:18px 26px;align-items:center;flex-wrap:wrap}.drop.on{background:var(--pale)}
+.btn{display:inline-block;background:var(--ink);color:#fff;font:500 17px/1 "Spline Sans",sans-serif;padding:15px 20px;border:0;cursor:pointer;min-height:48px}.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;margin-top:34px}.four svg{width:100%;height:auto;display:block;margin-bottom:14px}.four p{font-size:16.5px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:34px 56px;align-items:start}
+table{border-collapse:collapse;width:100%;font-size:16.5px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:500;color:var(--soft);font-size:15px;line-height:1.3;border-bottom:2px solid var(--ink)}th:first-child,td:first-child{text-align:left;padding-left:0}td.bad{color:var(--ghost);font-weight:700}.tw{overflow-x:auto;margin-top:24px}td .u{display:block;font-weight:400;font-size:14px;line-height:1.3;color:var(--soft)}
+pre{font:400 14.5px/1.6 "Spline Sans Mono",monospace;background:var(--ink);color:#f3f4f6;padding:20px 22px;overflow-x:auto;margin:22px 0 0;tab-size:4}pre .p{color:#ff9d84}
+.lim{list-style:none;padding:0;margin:10px 0 0}.lim li{padding:13px 0;border-top:1px solid var(--line);max-width:66ch}
+footer{padding:60px 0 70px;margin-top:84px;border-top:2px solid var(--ink);font-size:16px}footer li{margin-bottom:8px}
+.busy{opacity:.45}.note{font-size:16px;color:var(--soft)}
+@media (max-width:900px){.ring,.net,.two{grid-template-columns:1fr}.ring>div+div,.net>div+div{border-left:0;border-top:2px solid var(--ink)}.four{grid-template-columns:1fr 1fr}.map{height:400px}main>section.wrap{padding-top:70px}}
+@media (max-width:560px){#repair table{min-width:560px}body{font-size:17px}.wrap{padding:0 18px}.four{grid-template-columns:1fr}.scale{height:270px}.ctl,.nums,.hist,.ring>div{padding-left:16px;padding-right:16px}.seg button{padding:12px 11px;font-size:15px}}
+@media (prefers-reduced-motion:reduce){.sq{transition:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1><span class="g">Phantom</span><br>Water</h1>
+  <p class="lede">EPANET is the free simulator water engineers use to work out how old the water at a tap is. When water runs in a loop, it can keep water in pipes that are already full. The extra water makes the answers too old, and EPANET's own check does not show it.</p>
+</header>
+
+<main>
+<section class="wrap" id="ring">
+  <div class="panel">
+    <div class="ctl">
+      <div><p class="t">Time step for water age</p><div class="seg" id="rq" role="group" aria-label="Time step"></div></div>
+      <div><p class="t">Engine</p><div class="seg" id="rm" role="group" aria-label="Engine"><button data-m="a" aria-pressed="true">EPANET 2.2</button><button data-m="b" aria-pressed="false">Repaired</button></div></div>
+    </div>
+    <div class="ring">
+      <div>
+        <p class="lab">Three pipes, one pump, one house</p>
+        <!--RINGSVG-->
+        <div class="pair">
+          <div><p class="lab">By hand, the water is</p><div class="big">14 min</div><p class="cap">1.649 m³ in the pipes ÷ 2 litres a second</p></div>
+          <div><p class="lab" id="rl">EPANET 2.2 says</p><div class="big g2" id="ra">15 h 11 min</div><p class="cap">Its own check: <b id="rc">1.0005</b>. One is perfect.</p></div>
+        </div>
+      </div>
+      <div>
+        <p class="lab">The return pipe, drawn to scale</p>
+        <div class="scale"><div><div class="sq0" id="s0"></div><p class="cap"><b>79 litres</b><br>fit in the pipe</p></div><div><div class="sq" id="s1"></div><p class="cap"><b id="sl">107,746 litres</b><br><span id="st">are in it, says EPANET</span></p></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="nets">
+  <h2>Published networks do it too</h2>
+  <p>These are public files that researchers use to test their methods. In Kentucky 5 one pump sends water round in a circle all day. In EXNET and KL the loop is only a small error in the flows, and it is gone after a few hours. In KL I switched off half of the blocks, as in a town that lost half its people.</p><p>Pick a file and change the time step. Both engines run on your device.</p>
+  <div class="panel" style="margin-top:28px">
+    <div class="ctl">
+      <div><p class="t">Network</p><div class="seg" id="nn" role="group" aria-label="Network"></div></div>
+      <div><p class="t">Time step</p><div class="seg" id="nq" role="group" aria-label="Time step"></div></div>
+    </div>
+    <div class="net">
+      <div>
+        <div class="map" id="map"><canvas></canvas><div class="tip" id="tip"></div></div>
+        <div class="hist"><p class="lab" style="margin:0">Water that does not fit, hour by hour. <span id="hl"></span></p><svg id="hs" viewBox="0 0 760 150" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+      </div>
+      <div><div class="nums" id="nums" aria-live="polite"></div><div class="trend"><p class="lab" style="margin:0 0 4px">Reported age against time step</p><svg id="tr" viewBox="0 0 400 210" role="img" aria-label="Age reported by EPANET falls as the time step gets shorter. The repaired engine gives nearly the same age at every step."></svg></div></div>
+    </div>
+  </div>
+  <div class="drop" id="drop"><label class="btn">Open an .inp file<input type="file" id="file" accept=".inp,.txt"></label><p style="margin:0;flex:1 1 340px" id="fm">Try your own network, or any EPANET file. It stays on this device.</p></div>
+</section>
+
+<section class="wrap">
+  <h2>How one loop fills a pipe</h2>
+  <div class="four"><!--FOUR--></div>
+  <p style="margin-top:34px">Working from upstream to downstream is right for all other water. EPANET 2.2 does it since <a href="https://doi.org/10.5194/dwes-11-25-2018">Davis, Janke and Taxon</a> showed in 2018 that long time steps could lose or create mass. One pipe cut into 50 pieces gave 48 hours in version 2.1 and gives the right 0.87 in version 2.2. A loop is the case that was left.</p>
+</section>
+
+<section class="wrap">
+  <div class="two">
+    <div><h2>I caught it with a ledger</h2>
+    <p>Every drop in the pipes gets one hour older per hour. Age leaves only with the water people use. So the age that leaves in an hour, plus the growth of the age stored inside, must equal the volume of the pipes and tanks.</p>
+    <p>I kept these books from outside the simulator, with the pipe sizes, the flows and the reported ages. For the KL test network, half empty and with one-hour steps, they were off by 10.9%. Then I opened the source code and counted the water in the pipes. There was 10.9% too much.</p></div>
+    <div><h2>EPANET's check cannot see it</h2>
+    <p>EPANET compares the age that leaves with the age it added. It adds age to the phantom water as well, so both sides grow together.</p>
+    <p>In Kentucky 5 the pipes held twice their volume and the check read 1.004. One is perfect.</p></div>
+  </div>
+  <div class="tw"><table><thead><tr><th>With one-hour steps</th><th>Gap in my ledger</th><th>EPANET's own check</th><th>Gap after the repair</th></tr></thead><tbody><tr><td>Three pipes and a pump</td><td class="bad">6,528%</td><td>1.0005</td><td>0.00%</td></tr><tr><td>KL, half empty</td><td class="bad">10.9%</td><td>1.0004</td><td>0.00%</td></tr><tr><td>EXNET</td><td class="bad">112.9%</td><td>1.0022</td><td>0.00%</td></tr></tbody></table></div>
+</section>
+
+<section class="wrap" id="repair">
+  <h2>The repair is one idea</h2>
+  <div class="two"><div><p>If a pipe runs dry in the middle of a step, the missing water must have crossed the whole pipe within that step. So take it straight from the node upstream, and do not pour it into the pipe a second time.</p>
+  <p>That water is as old as the water at the upstream node in this very step. In a loop every node waits for the next one, so go round until the numbers stop changing. A loop that is slow to settle is solved as a small set of equations.</p>
+  <p>Networks without loops give the same answer as before, to the last digit. In EXNET all 1,893 points now get the same age with one-hour steps as with five-minute steps, to four decimals.</p></div>
+<pre><!--CODE--></pre></div>
+  <div class="tw"><!--REPAIR--></div>
+</section>
+
+<section class="wrap" id="scan">
+  <div class="two"><div><h2><!--SCANH--></h2><!--SCANP--></div><div class="tw" style="margin-top:0"><!--SCANT--></div></div>
+</section>
+
+<section class="wrap">
+  <h2>Why it matters</h2>
+  <div class="two"><div><p>Water age helps utilities to plan flushing, sampling and disinfectant. Water that looks older than it is seems to have less chlorine left.</p><p>EPANET-MSX 2.0, the extension for substances that react with each other, moves water in the same way. Its official library gives the same wrong ages in the small loop and at all 392 taps of Kentucky 5. It has no repair yet.</p></div>
+  <div><p><!--CHLOR--></p></div></div>
+</section>
+
+<section class="wrap">
+  <div class="two"><div><h2>What this does not say</h2><ul class="lim">
+  <li>Most models are fine. Without a loop in the flow there is no phantom water.</li>
+  <li>A shorter time step makes it smaller. It is gone only when the step is shorter than the time water needs to cross the pipe, 2.6 seconds in the small loop.</li>
+  <li>If the loop is only an error in the flows, a stricter accuracy setting can remove it. In EXNET the usual 0.001 is enough. In KL it takes a value that an input file cannot ask for.</li>
+  <li>One-hour steps blur what changes within the hour, with or without a loop. In Kentucky 5 single points differ by 2% on average from one-minute steps. In Kentucky 7, which has no loop, it is 1.6%.</li>
+  <li>The ages are model results. Nothing here was measured in a real town.</li>
+  <li>The EPANET developers have not reviewed this repair.</li>
+  <li>The page counts pipes and pumps. It does not look for other errors in a model.</li></ul></div>
+  <div><h2>Check it by hand</h2><p>Make the small network at the top in EPANET. A reservoir feeds a 100 m pipe. A pump and a 10 m return pipe form a loop. Another 100 m pipe leads to a house that uses 2 litres a second. All pipes are 100 mm wide.</p><p>The pipes hold 1.649 m³. At 2 litres a second that lasts 824 seconds. In a steady flow with one way out this is the average age there, whatever happens in between.</p>
+  <p><a id="save" class="btn" download="ring.inp" href="#">Save ring.inp</a></p><p>Open it in EPANET, run it and look at the water age at point H on day ten. With the five-minute steps in the file it says 1.47 hours.</p></div></div>
+</section>
+</main>
+<footer><div class="wrap"><ol style="padding-left:20px;margin:0">
+<li>EPANET 2.2 source code, US EPA and Open Water Analytics, MIT licence. <a href="https://github.com/OpenWaterAnalytics/EPANET">github.com/OpenWaterAnalytics/EPANET</a></li>
+<li>M. J. Davis, R. Janke, T. N. Taxon. <a href="https://doi.org/10.5194/dwes-11-25-2018">Mass imbalances in EPANET water-quality simulations</a>, 2018.</li>
+<li>Kentucky networks: Jolly, Lothes, Bryson, Ormsbee. <a href="https://doi.org/10.1061/(asce)wr.1943-5452.0000352">Research Database of Water Distribution System Models</a>, 2014. EXNET is from the University of Exeter. The files come from the <a href="https://github.com/KIOS-Research/EPANET-Benchmarks">KIOS EPANET-Benchmarks</a> collection.</li>
+<li>Written with help from Claude (Anthropic). Every number on this page comes from an EPANET run that the repository repeats.</li>
+</ol></div></footer>
+<script>/*APP*/</script>
+</body>
+</html>

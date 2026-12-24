@@ -1,0 +1,32 @@
+[TITLE]
+One pump, one return pipe, one house
+[JUNCTIONS]
+A 0 0
+B 0 0
+H 0 2
+[RESERVOIRS]
+R 10
+[PIPES]
+supply R A 100 100 130 0 Open
+return B A 10 100 130 0 Open
+service B H 100 100 130 0 Open
+[PUMPS]
+stir A B HEAD 1
+[CURVES]
+1 20 3
+[TIMES]
+Duration 240:00
+Hydraulic Timestep 1:00
+Quality Timestep 0:05
+Report Timestep 1:00
+Pattern Timestep 1:00
+[OPTIONS]
+Units LPS
+Headloss H-W
+Quality Age
+Accuracy 0.000001
+Tolerance 0.01
+[REPORT]
+Status No
+Summary No
+[END]

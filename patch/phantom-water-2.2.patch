@@ -1,0 +1,551 @@
+--- a/src/quality.c
++++ b/src/quality.c
+@@ -85,11 +85,23 @@
+     // Allocate memory for topologically sorted nodes
+     qual->SortedNodes = (int *)calloc(n, sizeof(int));
+ 
++    // Allocate arrays used to route quality around loops of flow
++    qual->PassedVol = (double *)calloc(net->Nlinks + 1, sizeof(double));
++    qual->SortRank = (int *)calloc(net->Nnodes + 1, sizeof(int));
++    qual->NodeVol = (double *)calloc(net->Nnodes + 1, sizeof(double));
++    qual->NodeMass = (double *)calloc(net->Nnodes + 1, sizeof(double));
++    qual->NodeMin = (double *)calloc(net->Nnodes + 1, sizeof(double));
++
+     ERRCODE(MEMCHECK(qual->FlowDir));
+     ERRCODE(MEMCHECK(qual->PipeRateCoeff));
+     ERRCODE(MEMCHECK(qual->FirstSeg));
+     ERRCODE(MEMCHECK(qual->LastSeg));
+     ERRCODE(MEMCHECK(qual->SortedNodes));
++    ERRCODE(MEMCHECK(qual->PassedVol));
++    ERRCODE(MEMCHECK(qual->SortRank));
++    ERRCODE(MEMCHECK(qual->NodeVol));
++    ERRCODE(MEMCHECK(qual->NodeMass));
++    ERRCODE(MEMCHECK(qual->NodeMin));
+     return errcode;
+ }
+ 
+@@ -160,7 +172,11 @@
+     initsegs(pr);
+ 
+     // Initialize link flow direction indicator
+-    for (i = 1; i <= net->Nlinks; i++) qual->FlowDir[i] = ZERO_FLOW;
++    for (i = 1; i <= net->Nlinks; i++)
++    {
++        qual->FlowDir[i] = ZERO_FLOW;
++        qual->PassedVol[i] = 0.0;
++    }
+ 
+     // Initialize avg. reaction rates
+     qual->Wbulk = 0.0;
+@@ -401,6 +417,11 @@
+         FREE(qual->PipeRateCoeff);
+         FREE(qual->FlowDir);
+         FREE(qual->SortedNodes);
++        FREE(qual->PassedVol);
++        FREE(qual->SortRank);
++        FREE(qual->NodeVol);
++        FREE(qual->NodeMass);
++        FREE(qual->NodeMin);
+     }
+     return errcode;
+ }
+--- a/src/qualroute.c
++++ b/src/qualroute.c
+@@ -24,6 +24,11 @@
+ // Macro to get link flow compatible with flow saved to hydraulics file
+ #define LINKFLOW(k) ((hyd->LinkStatus[k] <= CLOSED) ? 0.0 : hyd->LinkFlow[k])
+ 
++// Sweeps made around a loop of flow before it is solved as a set of equations,
++// and most sweeps made
++#define TRYSWEEPS 50
++#define MAXSWEEPS 500
++
+ // Exported functions
+ int     sortnodes(Project *);
+ void    transport(Project *, long);
+@@ -38,6 +43,10 @@
+ extern double  mixtank(Project *, int, double, double, double);
+ 
+ // Local functions
++static void    solveloops(Project *, long);
++static void    adjustmix(Project *, int, long);
++static double  sweepnodes(Project *, int, int, double *, double);
++static void    solvecuts(Project *, int, int);
+ static void    evalnodeinflow(Project *, int, long, double *, double *);
+ static void    evalnodeoutflow(Project *, int, double, long);
+ static double  findnodequal(Project *, int, double, double, double, long);
+@@ -71,6 +80,9 @@
+         reacttanks(pr, tstep);
+     }
+ 
++    // Find the new quality of nodes for which no topological order exists
++    if (qual->HasLoop) solveloops(pr, tstep);
++
+     // Analyze each node in topological order
+     for (j = 1; j <= net->Nnodes; j++)
+     {
+@@ -130,6 +142,373 @@
+     }
+ }
+ 
++void solveloops(Project *pr, long tstep)
++/*
++**--------------------------------------------------------------
++**   Input:   tstep = length of current time step
++**   Output:  none
++**   Purpose: finds the new quality of the nodes on a loop of flow
++**            before water is moved through the network.
++**   Note:    water that crosses a whole link within the time step
++**            arrives with the new quality of the link's upstream
++**            node. Around a loop these qualities depend on each
++**            other. The segments in links and tanks are only read.
++**--------------------------------------------------------------
++*/
++{
++    Network *net = &pr->network;
++    Hydraul *hyd = &pr->hydraul;
++    Quality *qual = &pr->quality;
++
++    int i, k, m, n, first = net->Nnodes, last = 0;
++    double v, vseg, change = 0.0;
++    Pseg seg;
++
++    // Start with external inflow
++    for (n = 1; n <= net->Nnodes; n++)
++    {
++        qual->NodeVol[n] = 0.0;
++        qual->NodeMass[n] = 0.0;
++        qual->NodeMin[n] = 0.0;
++        if (net->Node[n].Type == JUNCTION)
++        {
++            qual->NodeVol[n] = -MIN(0.0, hyd->NodeDemand[n]) * tstep;
++        }
++    }
++
++    // Add the water that reaches each node from the segments in its links
++    for (k = 1; k <= net->Nlinks; k++)
++    {
++        qual->PassedVol[k] = 0.0;
++        if (qual->FlowDir[k] == ZERO_FLOW) continue;
++        m = net->Link[k].N1;
++        n = net->Link[k].N2;
++        if (qual->FlowDir[k] == NEGATIVE)
++        {
++            m = net->Link[k].N2;
++            n = net->Link[k].N1;
++        }
++        v = fabs(LINKFLOW(k)) * tstep;
++        qual->NodeVol[n] += v;
++        for (seg = qual->FirstSeg[k]; seg != NULL && v > 0.0; seg = seg->prev)
++        {
++            vseg = MIN(seg->v, v);
++            qual->NodeMass[n] += vseg * seg->c;
++            v -= vseg;
++        }
++
++        // ... whatever is still missing comes straight from node m
++        qual->PassedVol[k] = v;
++
++        // ... if m comes after n in the sorted order then the link closes a loop
++        if (v > 0.0 && qual->SortRank[m] > qual->SortRank[n])
++        {
++            first = MIN(first, qual->SortRank[n]);
++            last = MAX(last, qual->SortRank[m]);
++        }
++    }
++
++    // Add what tanks and quality sources contribute
++    for (n = 1; n <= net->Nnodes; n++)
++    {
++        if (net->Node[n].Type != JUNCTION ||
++            (qual->Qualflag == CHEM && net->Node[n].S != NULL))
++        {
++            adjustmix(pr, n, tstep);
++        }
++    }
++    if (qual->Qualflag == TRACE) qual->NodeVol[qual->TraceNode] = 0.0;
++
++    // Sweep through the nodes until their quality stops changing
++    if (last > 0) change = sweepnodes(pr, 1, last, qual->NodeQual, 1.0);
++    for (i = 1; i < MAXSWEEPS && change > 1.e-6 * qual->Ctol; i++)
++    {
++        // ... a loop that mostly feeds itself is slow to settle, so solve it
++        if (i % TRYSWEEPS == 0) solvecuts(pr, first, last);
++        change = sweepnodes(pr, first, last, qual->NodeQual, 1.0);
++    }
++    for (k = 1; k <= net->Nlinks; k++) qual->PassedVol[k] = 0.0;
++}
++
++
++void adjustmix(Project *pr, int n, long tstep)
++/*
++**--------------------------------------------------------------
++**   Input:   n = index of a tank, a reservoir or a source node
++**            tstep = length of current time step
++**   Output:  none
++**   Purpose: adjusts the volume and mass that make up the quality
++**            of a node for the contents of a tank and for a
++**            quality source.
++**   Note:    follows the mixing models in qualreact.c. A volume of
++**            0 means that the inflow has no effect on NodeQual.
++**--------------------------------------------------------------
++*/
++{
++    Network *net = &pr->network;
++    Hydraul *hyd = &pr->hydraul;
++    Quality *qual = &pr->quality;
++
++    int k;
++    double vin = qual->NodeVol[n], vout = 0.0;
++    double c, cold, need, vseg, v = 0.0, mass = 0.0, share = 1.0;
++    double wsource, smass;
++    Padjlist alink;
++    Pseg seg, last;
++    Psource source = net->Node[n].S;
++
++    // Find the volume that leaves the node
++    if (net->Node[n].Type == JUNCTION) vout = MAX(0.0, hyd->NodeDemand[n]);
++    for (alink = net->Adjlist[n]; alink != NULL; alink = alink->next)
++    {
++        k = alink->link;
++        if (((qual->FlowDir[k] < 0) ? net->Link[k].N1 : net->Link[k].N2) != n)
++        {
++            vout += fabs(LINKFLOW(k));
++        }
++    }
++    vout *= tstep;
++
++    // A tank releases a volume v of its contents and a share of its inflow
++    if (net->Node[n].Type == TANK)
++    {
++        k = net->Nlinks + n - net->Njuncs;
++        seg = qual->FirstSeg[k];
++        last = qual->LastSeg[k];
++        if (seg == NULL) return;
++        switch (net->Tank[n - net->Njuncs].MixModel)
++        {
++        // ... all contents
++        case MIX1:
++            v = seg->v;
++            mass = seg->v * seg->c;
++            break;
++
++        // ... the mixing zone, and what the stagnant zone gives to it
++        case MIX2:
++            v = MAX(0.0, MIN(seg->v, vout - vin));
++            mass = v * seg->c + last->v * last->c;
++            v += last->v;
++            if (vin == vout) share = 0.0;
++            break;
++
++        // ... the oldest contents, and inflow only when they run out
++        case FIFO:
++            for (need = vout; seg != NULL && need > 0.0; seg = seg->prev)
++            {
++                vseg = MIN(seg->v, need);
++                v += vseg;
++                mass += vseg * seg->c;
++                need -= vseg;
++            }
++            share = (vin > 0.0) ? need / vin : 0.0;
++            break;
++
++        // ... the newest contents when the tank empties
++        case LIFO:
++            if (vin == vout)
++            {
++                v = last->v;
++                mass = v * last->c;
++                share = 0.0;
++            }
++            else if (vin < vout)
++            {
++                need = vin - vout;
++                for (last = seg; last != NULL; last = last->prev) need += last->v;
++                for (; seg != NULL; seg = seg->prev)
++                {
++                    // ... need is now the volume that stays
++                    vseg = seg->v - MIN(seg->v, MAX(0.0, need));
++                    need -= seg->v;
++                    v += vseg;
++                    mass += vseg * seg->c;
++                }
++            }
++            break;
++        }
++        if (share > 0.0)
++        {
++            qual->NodeVol[n] += v / share;
++            qual->NodeMass[n] += mass / share;
++        }
++        else
++        {
++            if (v > 0.0) qual->NodeQual[n] = mass / v;
++            qual->NodeVol[n] = 0.0;
++        }
++    }
++
++    // A source adds concentration c. Its mass is not booked until transport()
++    else if (qual->Qualflag == CHEM && source != NULL)
++    {
++        wsource = qual->Wsource;
++        smass = source->Smass;
++        cold = qual->NodeQual[n];
++        qual->NodeQual[n] = 0.0;
++        c = findsourcequal(pr, n, vout, tstep);
++        qual->NodeQual[n] = cold;
++        qual->Wsource = wsource;
++        source->Smass = smass;
++        if (net->Node[n].Type == RESERVOIR)
++        {
++            if (c > 0.0 && source->Type != SETPOINT) qual->NodeQual[n] = c;
++        }
++        else if (source->Type != SETPOINT)
++        {
++            qual->NodeMass[n] += c * qual->NodeVol[n];
++        }
++
++        else qual->NodeMin[n] = c;
++    }
++    if (net->Node[n].Type == RESERVOIR) qual->NodeVol[n] = 0.0;
++}
++
++
++double sweepnodes(Project *pr, int first, int last, double *c, double own)
++/*
++**--------------------------------------------------------------
++**   Input:   first, last = range of nodes in sorted order
++**            c = quality of each node
++**            own = 1 to count the mass that is already in links
++**                  and tanks, 0 to find the effect of c alone
++**   Output:  returns the largest change in quality
++**   Purpose: goes once through the nodes and gives each one the
++**            mix of the water that reaches it, or the quality that
++**            a setpoint booster holds.
++**--------------------------------------------------------------
++*/
++{
++    Network *net = &pr->network;
++    Quality *qual = &pr->quality;
++
++    int j, k, m, n;
++    double cnew, change = 0.0;
++    Padjlist alink;
++
++    for (j = first; j <= last; j++)
++    {
++        n = qual->SortedNodes[j];
++        if (qual->NodeVol[n] <= 0.0) continue;
++        cnew = own * qual->NodeMass[n];
++        for (alink = net->Adjlist[n]; alink != NULL; alink = alink->next)
++        {
++            k = alink->link;
++            if (qual->PassedVol[k] <= 0.0) continue;
++            m = (qual->FlowDir[k] == NEGATIVE) ? net->Link[k].N1 :
++                                                 net->Link[k].N2;
++            if (m == n) cnew += qual->PassedVol[k] * c[alink->node];
++        }
++        cnew /= qual->NodeVol[n];
++        if (own > 0.0) cnew = MAX(cnew, qual->NodeMin[n]);
++        else if (qual->NodeQual[n] <= qual->NodeMin[n]) cnew = 0.0;
++        change = MAX(change, fabs(cnew - c[n]));
++        c[n] = cnew;
++    }
++    return change;
++}
++
++
++void solvecuts(Project *pr, int first, int last)
++/*
++**--------------------------------------------------------------
++**   Input:   first, last = range of nodes in sorted order
++**   Output:  none
++**   Purpose: solves for the quality of the nodes where the sorted
++**            order cuts a loop that is slow to settle.
++**   Note:    one sweep turns the qualities x at the cuts into
++**            A*x + b. A sweep for each cut finds matrix A. The
++**            elimination needs no pivoting because A has no
++**            negative element and no row that adds up to more than 1.
++**--------------------------------------------------------------
++*/
++{
++    Network *net = &pr->network;
++    Quality *qual = &pr->quality;
++
++    int i, j, k, m, n, ncuts = 0;
++    int *cut = (int *)calloc(last - first + 1, sizeof(int));
++    double f, *a = NULL;
++    double *b = (double *)calloc(last - first + 1, sizeof(double));
++    double *c = (double *)calloc(net->Nnodes + 1, sizeof(double));
++    Padjlist alink;
++
++    // Find the nodes whose outflow closes a loop
++    for (j = first; cut && b && j <= last; j++)
++    {
++        m = qual->SortedNodes[j];
++        if (qual->NodeVol[m] <= 0.0) continue;
++        for (alink = net->Adjlist[m]; alink != NULL; alink = alink->next)
++        {
++            k = alink->link;
++            n = (qual->FlowDir[k] == NEGATIVE) ? net->Link[k].N1 :
++                                                 net->Link[k].N2;
++            if (qual->PassedVol[k] > 0.0 && qual->SortRank[n] < j) break;
++        }
++        if (alink == NULL) continue;
++        b[ncuts] = -qual->NodeQual[m];
++        cut[ncuts++] = m;
++    }
++
++    // Sweep once more and keep the ones whose quality still changes
++    sweepnodes(pr, first, last, qual->NodeQual, 1.0);
++    for (i = 0, k = 0; i < ncuts; i++)
++    {
++        b[k] = b[i] + qual->NodeQual[cut[i]];
++        cut[k] = cut[i];
++        if (fabs(b[k]) > 1.e-6 * qual->Ctol) k++;
++    }
++    ncuts = k;
++
++    // Find the effect that each cut has on all of them
++    a = (double *)calloc(ncuts * ncuts + 1, sizeof(double));
++    if (cut == NULL || a == NULL || b == NULL || c == NULL)
++    {
++        qual->OutOfMemory = TRUE;
++        ncuts = 0;
++    }
++#define A(i, j) a[(i) * ncuts + (j)]
++    for (j = 0; j < ncuts; j++)
++    {
++        for (i = first; i <= last; i++) c[qual->SortedNodes[i]] = 0.0;
++        c[cut[j]] = 1.0;
++        sweepnodes(pr, first, last, c, 0.0);
++        for (i = 0; i < ncuts; i++) A(i, j) = (i == j) - c[cut[i]];
++        qual->NodeQual[cut[j]] -= b[j];
++    }
++
++    // Eliminate
++    for (k = 0; k < ncuts; k++)
++    {
++        // ... a closed loop that no water enters keeps its quality
++        if (A(k, k) < 1.e-12)
++        {
++            for (j = k; j < ncuts; j++) A(k, j) = (j == k);
++            b[k] = 0.0;
++        }
++        for (i = k + 1; i < ncuts; i++)
++        {
++            f = A(i, k) / A(k, k);
++            for (j = k; f != 0.0 && j < ncuts; j++) A(i, j) -= f * A(k, j);
++            b[i] -= f * b[k];
++        }
++    }
++
++    // Substitute back and correct the quality at the cuts
++    for (i = ncuts - 1; i >= 0; i--)
++    {
++        for (j = i + 1; j < ncuts; j++) b[i] -= A(i, j) * b[j];
++        b[i] /= A(i, i);
++        qual->NodeQual[cut[i]] += b[i];
++    }
++#undef A
++    FREE(cut);
++    FREE(a);
++    FREE(b);
++    FREE(c);
++}
++
++
+ void  evalnodeinflow(Project *pr, int k, long tstep, double *volin,
+                      double *massin)
+ /*
+@@ -147,6 +526,7 @@
+     Hydraul *hyd = &pr->hydraul;
+     Quality *qual = &pr->quality;
+ 
++    int n;
+     double q, v, vseg;
+     Pseg seg;
+ 
+@@ -188,6 +568,19 @@
+         // ... otherwise just reduce this segment's volume
+         else seg->v -= vseg;
+     }
++
++    // If the link ran dry then its upstream node comes later in the sorted
++    // order, which only happens in a loop of flow. The missing volume crosses
++    // the whole link within the time step, so take it at the upstream node's
++    // new quality and keep evalnodeoutflow() from storing it in the link.
++    if (qual->FlowDir[k] != ZERO_FLOW && v > 1.e-6 * fabs(q) * tstep)
++    {
++        n = (qual->FlowDir[k] < 0) ? pr->network.Link[k].N2 :
++                                     pr->network.Link[k].N1;
++        *volin += v;
++        *massin += v * qual->NodeQual[n];
++        qual->PassedVol[k] = v;
++    }
+ }
+ 
+ 
+@@ -339,7 +732,11 @@
+ 
+     // Find flow volume (v) released over time step
+     v = fabs(LINKFLOW(k)) * tstep;
+-    if (v == 0.0) return;
++
++    // Leave out the volume that already crossed the link in this step
++    v -= qual->PassedVol[k];
++    qual->PassedVol[k] = 0.0;
++    if (v <= 0.0) return;
+ 
+     // Release flow and mass into upstream end of the link
+ 
+@@ -436,6 +833,7 @@
+ 
+     // Allocate an array to count # links with inflow to each node
+     // and for a stack to hold nodes waiting to be processed
++    qual->HasLoop = FALSE;
+     indegree = (int *)calloc(net->Nnodes + 1, sizeof(int));
+     stack = (int *)calloc(net->Nnodes + 1, sizeof(int));
+     if (indegree && stack)
+@@ -468,6 +866,7 @@
+             {
+                 //  ... add a non-sorted node connected to a sorted one to stack
+                 j = selectnonstacknode(pr, numsorted, indegree);
++                qual->HasLoop = TRUE;
+                 if (j == 0) break;  // This shouldn't happen.
+                 indegree[j] = 0;
+                 stacksize++;
+@@ -480,6 +879,7 @@
+             stacksize--;
+             numsorted++;
+             qual->SortedNodes[numsorted] = i;
++            qual->SortRank[i] = numsorted;
+ 
+             // ... for each outflow link from this node reduce the in-degree
+             //     of its downstream node
+--- a/src/types.h
++++ b/src/types.h
+@@ -766,7 +766,9 @@
+     Reactflag,             // Reaction indicator
+     OutOfMemory,           // Out of memory indicator
+     TraceNode,             // Source node for flow tracing
+-    *SortedNodes;          // Topologically sorted node indexes
++    HasLoop,               // Flow travels in a loop
++    *SortedNodes,          // Topologically sorted node indexes
++    *SortRank;             // Position of each node in SortedNodes
+ 
+   char
+     ChemName[MAXID + 1],   // Name of chemical
+@@ -791,7 +793,11 @@
+     Climit,                // Limiting potential quality
+     SourceQual,            // External source quality
+     *NodeQual,             // Reported node quality state
+-    *PipeRateCoeff;        // Pipe reaction rate coeffs.
++    *PipeRateCoeff,        // Pipe reaction rate coeffs.
++    *PassedVol,            // Flow volume that crossed a whole link
++    *NodeVol,              // Volume that reaches a node in a time step
++    *NodeMass,             // Mass it brings from links and tanks
++    *NodeMin;              // Quality held by a setpoint booster
+ 
+   struct Mempool
+     *SegPool;              // Memory pool for water quality segments

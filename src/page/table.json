@@ -1,0 +1,210 @@
+{
+ "ring": {
+  "60": {
+   "epanet": 0.46758,
+   "repaired": 0.22908,
+   "check": 1.00004,
+   "check_repaired": 1,
+   "extra_m3": 1.717,
+   "volume_m3": 1.649,
+   "ms_epanet": 22,
+   "ms_repaired": 21
+  },
+  "300": {
+   "epanet": 1.46523,
+   "repaired": 0.22908,
+   "check": 1.00029,
+   "check_repaired": 1,
+   "extra_m3": 8.9,
+   "volume_m3": 1.649,
+   "ms_epanet": 2,
+   "ms_repaired": 30
+  },
+  "900": {
+   "epanet": 3.95936,
+   "repaired": 0.22908,
+   "check": 1.00045,
+   "check_repaired": 1,
+   "extra_m3": 26.858,
+   "volume_m3": 1.649,
+   "ms_epanet": 24,
+   "ms_repaired": 1
+  },
+  "1800": {
+   "epanet": 7.70055,
+   "repaired": 0.22908,
+   "check": 1.00048,
+   "check_repaired": 1,
+   "extra_m3": 53.794,
+   "volume_m3": 1.649,
+   "ms_epanet": 1,
+   "ms_repaired": 0
+  },
+  "3600": {
+   "epanet": 15.18292,
+   "repaired": 0.22908,
+   "check": 1.00049,
+   "check_repaired": 1,
+   "extra_m3": 107.667,
+   "volume_m3": 1.649,
+   "ms_epanet": 2,
+   "ms_repaired": 14
+  }
+ },
+ "KL_half_empty": {
+  "60": {
+   "epanet": 12.86239,
+   "repaired": 12.86239,
+   "check": 1,
+   "check_repaired": 1,
+   "extra_m3": 0,
+   "volume_m3": 7925.463,
+   "ms_epanet": 44798,
+   "ms_repaired": 52898
+  },
+  "300": {
+   "epanet": 12.86483,
+   "repaired": 12.86332,
+   "check": 1,
+   "check_repaired": 1,
+   "extra_m3": 1.268,
+   "volume_m3": 7925.463,
+   "ms_epanet": 10672,
+   "ms_repaired": 10356
+  },
+  "900": {
+   "epanet": 12.93399,
+   "repaired": 12.86332,
+   "check": 1,
+   "check_repaired": 1,
+   "extra_m3": 51.605,
+   "volume_m3": 7925.463,
+   "ms_epanet": 1285,
+   "ms_repaired": 1239
+  },
+  "1800": {
+   "epanet": 13.21243,
+   "repaired": 12.86331,
+   "check": 1.00006,
+   "check_repaired": 1,
+   "extra_m3": 256.822,
+   "volume_m3": 7925.463,
+   "ms_epanet": 387,
+   "ms_repaired": 388
+  },
+  "3600": {
+   "epanet": 14.03261,
+   "repaired": 12.8633,
+   "check": 1.00041,
+   "check_repaired": 1,
+   "extra_m3": 861.761,
+   "volume_m3": 7925.463,
+   "ms_epanet": 178,
+   "ms_repaired": 157
+  }
+ },
+ "ky5": {
+  "60": {
+   "epanet": 40.2585,
+   "repaired": 40.1794,
+   "check": 1.00001,
+   "check_repaired": 1.00006,
+   "extra_m3": 26.7,
+   "volume_m3": 5333.092,
+   "ms_epanet": 8820,
+   "ms_repaired": 8435
+  },
+  "300": {
+   "epanet": 40.89929,
+   "repaired": 40.15217,
+   "check": 1.00013,
+   "check_repaired": 1,
+   "extra_m3": 255.843,
+   "volume_m3": 5333.092,
+   "ms_epanet": 891,
+   "ms_repaired": 1668
+  },
+  "900": {
+   "epanet": 43.33733,
+   "repaired": 40.17066,
+   "check": 1.00081,
+   "check_repaired": 1,
+   "extra_m3": 1094.575,
+   "volume_m3": 5333.092,
+   "ms_epanet": 210,
+   "ms_repaired": 413
+  },
+  "1800": {
+   "epanet": 47.60873,
+   "repaired": 40.18509,
+   "check": 1.00165,
+   "check_repaired": 1,
+   "extra_m3": 2536.199,
+   "volume_m3": 5333.092,
+   "ms_epanet": 109,
+   "ms_repaired": 251
+  },
+  "3600": {
+   "epanet": 56.25161,
+   "repaired": 40.26588,
+   "check": 1.00387,
+   "check_repaired": 1,
+   "extra_m3": 5560.328,
+   "volume_m3": 5333.092,
+   "ms_epanet": 65,
+   "ms_repaired": 167
+  }
+ },
+ "EXNET": {
+  "60": {
+   "epanet": 5.41282,
+   "repaired": 5.41068,
+   "check": 1,
+   "check_repaired": 1,
+   "extra_m3": 23.792,
+   "volume_m3": 41481.934,
+   "ms_epanet": 62646,
+   "ms_repaired": 76513
+  },
+  "300": {
+   "epanet": 5.47282,
+   "repaired": 5.41088,
+   "check": 1.00001,
+   "check_repaired": 1,
+   "extra_m3": 738.047,
+   "volume_m3": 41481.934,
+   "ms_epanet": 10254,
+   "ms_repaired": 11618
+  },
+  "900": {
+   "epanet": 5.98679,
+   "repaired": 5.41088,
+   "check": 1.00016,
+   "check_repaired": 1,
+   "extra_m3": 6855.764,
+   "volume_m3": 41481.934,
+   "ms_epanet": 995,
+   "ms_repaired": 889
+  },
+  "1800": {
+   "epanet": 7.06312,
+   "repaired": 5.41088,
+   "check": 1.00069,
+   "check_repaired": 1,
+   "extra_m3": 19693.601,
+   "volume_m3": 41481.934,
+   "ms_epanet": 318,
+   "ms_repaired": 350
+  },
+  "3600": {
+   "epanet": 9.34227,
+   "repaired": 5.41088,
+   "check": 1.00223,
+   "check_repaired": 1,
+   "extra_m3": 46828.657,
+   "volume_m3": 41481.934,
+   "ms_epanet": 166,
+   "ms_repaired": 202
+  }
+ }
+}

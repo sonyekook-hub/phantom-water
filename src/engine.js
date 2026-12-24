@@ -1,0 +1,18 @@
+// A thin layer that runs the engine in a browser or in Node. All files stay in memory.
+export async function engine(bytes){
+  const files=new Map, fds=new Map; let next=4, I; const dv=()=>new DataView(I.memory.buffer), u8=()=>new Uint8Array(I.memory.buffer), td=new TextDecoder, te=new TextEncoder;
+  const grow=(f,n)=>{ if(f.d.length<n){ const b=new Uint8Array(Math.max(n,f.d.length*2,65536)); b.set(f.d.subarray(0,f.n)); f.d=b } };
+  const wasi={ clock_time_get:(a,b,p)=>{ dv().setBigUint64(p,BigInt(Date.now())*1000000n,true); return 0 },
+    fd_close:fd=>(fds.delete(fd),0), fd_fdstat_set_flags:()=>0,
+    fd_fdstat_get:(fd,p)=>{ if(fd>3&&!fds.has(fd))return 8; const d=dv(); d.setUint8(p,fd===3?3:fd<3?2:4); d.setUint16(p+2,0,true); d.setBigUint64(p+8,0x1fffffffn,true); d.setBigUint64(p+16,0x1fffffffn,true); return 0 },
+    fd_prestat_get:(fd,p)=>{ if(fd!==3)return 8; dv().setUint8(p,0); dv().setUint32(p+4,1,true); return 0 }, fd_prestat_dir_name:(fd,p)=>{ u8()[p]=47; return 0 },
+    path_open:(d,df,pp,pn,of,rb,ri,ff,out)=>{ const k=td.decode(u8().slice(pp,pp+pn)).replace(/^\/+/,''); if(!files.has(k)){ if(!(of&1))return 44; files.set(k,{d:new Uint8Array(0),n:0}) } const f=files.get(k); if(of&8)f.n=0; fds.set(next,{f,p:0,a:ff&1}); dv().setUint32(out,next++,true); return 0 },
+    path_unlink_file:(d,pp,pn)=>{ files.delete(td.decode(u8().slice(pp,pp+pn)).replace(/^\/+/,'')); return 0 }, path_remove_directory:()=>0,
+    fd_read:(fd,iv,n,out)=>{ const h=fds.get(fd); if(!h)return 8; let t=0; for(let i=0;i<n;i++){ const p=dv().getUint32(iv+8*i,true),l=dv().getUint32(iv+8*i+4,true),m=Math.min(l,h.f.n-h.p); if(m<=0)break; u8().set(h.f.d.subarray(h.p,h.p+m),p); h.p+=m; t+=m; if(m<l)break } dv().setUint32(out,t,true); return 0 },
+    fd_write:(fd,iv,n,out)=>{ const h=fds.get(fd); let t=0; for(let i=0;i<n;i++){ const p=dv().getUint32(iv+8*i,true),l=dv().getUint32(iv+8*i+4,true); if(h){ if(h.a)h.p=h.f.n; grow(h.f,h.p+l); h.f.d.set(u8().subarray(p,p+l),h.p); h.p+=l; h.f.n=Math.max(h.f.n,h.p) } t+=l } dv().setUint32(out,t,true); return 0 },
+    fd_seek:(fd,o,w,out)=>{ const h=fds.get(fd); if(!h)return fd<3?70:8; h.p=(w===0?0:w===1?h.p:h.f.n)+Number(o); dv().setBigUint64(out,BigInt(h.p),true); return 0 }, proc_exit:c=>{ throw new Error('engine stopped '+c) } };
+  I=(await WebAssembly.instantiate(bytes,{wasi_snapshot_preview1:wasi})).instance.exports; I._initialize();
+  const str=p=>{ const b=u8(); let e=p; while(b[e])e++; return td.decode(b.slice(p,e)) }, arr=(w,n)=>new Float64Array(I.memory.buffer,I.ptr(w),n).slice();
+  return { load(text){ const b=typeof text==='string'?te.encode(text):text, p=I.alloc(b.length+1); u8().set(b,p); const e=I.load(p,b.length); if(e)throw new Error('EPANET error '+e); const N=I.count(0),L=I.count(2),net={N,L,J:I.count(9),x:[0],y:[0],type:[0],id:[''],a:[0],b:[0],lt:[0],lid:[''],hstep:I.tparam(1),qstep:I.tparam(2),dur:I.tparam(0)}; for(let n=1;n<=N;n++){ net.x.push(I.coord(n,0)); net.y.push(I.coord(n,1)); net.type.push(I.ntype(n)); net.id.push(str(I.nid(n))) } for(let k=1;k<=L;k++){ net.a.push(I.lend(k,0)); net.b.push(I.lend(k,1)); net.lt.push(I.lend(k,2)); net.lid.push(str(I.lid(k))) } net.vol=arr(2,L+1); this.net=net; return net },
+    hydraulics(h){ const e=I.hyd(h); if(e>100)throw new Error('EPANET hydraulics error '+e); return e },
+    run(q,mode){ const e=I.run(q,mode); if(e)throw new Error('EPANET quality error '+e); const r=arr(5,24), h=Math.min(1199,Math.floor(r[6])); return {age:r[0],wage:r[1],check:r[2],ghost:r[3],volume:r[4],cuts:r[5],hours:r[6],steps:r[7],use:r[8],pipe:arr(0,this.net.L+1),node:arr(1,this.net.N+1),flow:arr(6,this.net.L+1),ghosts:arr(3,h+1),ages:arr(4,h+1),loops:arr(7,h+1)} } } }
